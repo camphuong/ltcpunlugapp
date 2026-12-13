@@ -18,6 +18,7 @@ def generate_personalized_challenge(
     profile: Dict[str, Any],
     duration_days: int = 7,
     goal: str = "Cân bằng thời gian sử dụng điện thoại",
+    client_id: str = "default",
 ) -> Dict[str, Any]:
     """Sinh kế hoạch thử thách 7 / 14 / 30 ngày dựa trên các feature thật của dataset."""
     if duration_days not in (7, 14, 30):
@@ -68,13 +69,14 @@ def generate_personalized_challenge(
         initial_profile=profile,
         initial_prediction=prediction,
         daily_tasks=tasks,
+        client_id=client_id,
     )
-    return get_challenge_progress(cid)
+    return get_challenge_progress(cid, client_id=client_id)
 
 
-def get_challenge_progress(challenge_id: int | None = None) -> Dict[str, Any]:
-    garden = get_completed_challenges_summary()
-    ch = get_active_challenge()
+def get_challenge_progress(challenge_id: int | None = None, client_id: str = "default") -> Dict[str, Any]:
+    garden = get_completed_challenges_summary(client_id)
+    ch = get_active_challenge(client_id)
     if not ch:
         return {"has_active": False, "garden": garden}
 
@@ -163,34 +165,34 @@ def _build_suggested_tasks(profile: Dict[str, Any]) -> List[str]:
     return suggestions
 
 
-def add_custom_task(challenge_id: int, day_number: int, task_title: str) -> Dict[str, Any]:
+def add_custom_task(challenge_id: int, day_number: int, task_title: str, client_id: str = "default") -> Dict[str, Any]:
     if not task_title.strip():
         raise ValueError("Nội dung nhiệm vụ không được để trống.")
     add_challenge_task(challenge_id, day_number, task_title)
-    return get_challenge_progress()
+    return get_challenge_progress(client_id=client_id)
 
 
-def edit_task_title(task_id: int, task_title: str) -> Dict[str, Any]:
+def edit_task_title(task_id: int, task_title: str, client_id: str = "default") -> Dict[str, Any]:
     if not task_title.strip():
         raise ValueError("Nội dung nhiệm vụ không được để trống.")
     update_challenge_task_title(task_id, task_title)
-    return get_challenge_progress()
+    return get_challenge_progress(client_id=client_id)
 
 
-def remove_task(task_id: int) -> Dict[str, Any]:
+def remove_task(task_id: int, client_id: str = "default") -> Dict[str, Any]:
     delete_challenge_task(task_id)
-    return get_challenge_progress()
+    return get_challenge_progress(client_id=client_id)
 
 
-def complete_challenge_task(task_id: int, completed: bool, note: str = "") -> Dict[str, Any]:
+def complete_challenge_task(task_id: int, completed: bool, note: str = "", client_id: str = "default") -> Dict[str, Any]:
     update_task_completion(task_id, completed, note)
-    return get_challenge_progress()
+    return get_challenge_progress(client_id=client_id)
 
 
-def run_final_assessment(final_profile: Dict[str, Any]) -> Dict[str, Any]:
-    ch = get_active_challenge()
+def run_final_assessment(final_profile: Dict[str, Any], client_id: str = "default") -> Dict[str, Any]:
+    ch = get_active_challenge(client_id)
     if not ch:
         raise ValueError("Chưa có thử thách nào đang hoạt động.")
     final_pred = run_all_predictions(final_profile)
     save_final_assessment_db(ch["id"], final_profile, final_pred)
-    return get_challenge_progress(ch["id"])
+    return get_challenge_progress(ch["id"], client_id=client_id)

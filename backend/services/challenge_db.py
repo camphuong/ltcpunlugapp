@@ -15,6 +15,7 @@ def init_db() -> None:
             """
             CREATE TABLE IF NOT EXISTS challenges (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                client_id TEXT NOT NULL DEFAULT 'default',
                 created_at TEXT NOT NULL,
                 duration_days INTEGER NOT NULL,
                 goal TEXT NOT NULL,
@@ -26,6 +27,9 @@ def init_db() -> None:
             )
             """
         )
+        existing_cols = {r[1] for r in conn.execute("PRAGMA table_info(challenges)").fetchall()}
+        if "client_id" not in existing_cols:
+            conn.execute("ALTER TABLE challenges ADD COLUMN client_id TEXT NOT NULL DEFAULT 'default'")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS challenge_tasks (
@@ -48,16 +52,18 @@ def create_challenge_record(
     initial_profile: Dict[str, Any],
     initial_prediction: Dict[str, Any],
     daily_tasks: List[Dict[str, Any]],
+    client_id: str = "default",
 ) -> int:
     init_db()
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.execute(
             """
             INSERT INTO challenges (
-                created_at, duration_days, goal, initial_profile_json, initial_prediction_json, status
-            ) VALUES (?, ?, ?, ?, ?, 'active')
+                client_id, created_at, duration_days, goal, initial_profile_json, initial_prediction_json, status
+            ) VALUES (?, ?, ?, ?, ?, ?, 'active')
             """,
             (
+                client_id,
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 int(duration_days),
                 goal,
@@ -78,7 +84,7 @@ def create_challenge_record(
         return cid
 
 
-def get_active_challenge() -> Optional[Dict[str, Any]]:
+def get_active_challenge(client_id: str = "default") -> Optional[Dict[str, Any]]:
     init_db()
     with sqlite3.connect(DB_PATH) as conn:
         row = conn.execute(
@@ -87,9 +93,11 @@ def get_active_challenge() -> Optional[Dict[str, Any]]:
                    initial_profile_json, initial_prediction_json,
                    final_profile_json, final_prediction_json, status
             FROM challenges
+            WHERE client_id = ?
             ORDER BY id DESC
             LIMIT 1
-            """
+            """,
+            (client_id,),
         ).fetchone()
         if not row:
             return None
@@ -200,8 +208,8 @@ def delete_challenge_task(task_id: int) -> None:
         conn.commit()
 
 
-def get_completed_challenges_summary() -> Dict[str, Any]:
-    """Đếm tổng số thử thách đã hoàn thành 100% (mỗi thử thách tương ứng 1 mầm cây mọc lên)."""
+def get_completed_challenges_summary(client_id: str = "default") -> Dict[str, Any]:
+    """Đếm tổng số thử thách đã hoàn thành 100% theo từng client_id."""
     init_db()
     with sqlite3.connect(DB_PATH) as conn:
         rows = conn.execute(
@@ -211,10 +219,12 @@ def get_completed_challenges_summary() -> Dict[str, Any]:
                    COALESCE(SUM(t.completed), 0) AS done_tasks
             FROM challenges c
             LEFT JOIN challenge_tasks t ON t.challenge_id = c.id
+            WHERE c.client_id = ?
             GROUP BY c.id
             HAVING total_tasks > 0 AND done_tasks = total_tasks
             ORDER BY c.id ASC
-            """
+            """,
+            (client_id,),
         ).fetchall()
     sprouts = [
         {
@@ -250,9 +260,12 @@ def save_final_assessment_db(
         conn.commit()
 
 
-def clear_challenges_db() -> None:
+def clear_challenges_db(client_id: str = "default") -> None:
     init_db()
     with sqlite3.connect(DB_PATH) as conn:
-        conn.execute("DELETE FROM challenge_tasks")
-        conn.execute("DELETE FROM challenges")
+        conn.execute(
+            "DELETE FROM challenge_tasks WHERE challenge_id IN (SELECT id FROM challenges WHERE client_id = ?)",
+            (client_id,),
+        )
+        conn.execute("DELETE FROM challenges WHERE client_id = ?", (client_id,))
         conn.commit()
