@@ -128,7 +128,9 @@ def api_delete_task(
 
 
 @router.get("/challenge/progress")
-def api_challenge_progress(x_client_id: str = Header(default="default", alias="X-Client-Id")):
+def api_challenge_progress(x_client_id: Optional[str] = Header(default=None, alias="X-Client-Id")):
+    if not x_client_id:
+        return {"has_active": False, "garden": {"completed_challenges_count": 0, "sprouts": []}}
     return get_challenge_progress(client_id=x_client_id)
 
 
