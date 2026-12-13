@@ -67,7 +67,10 @@ def serve_spa(full_path: str):
         candidate = FRONTEND_DIST / full_path
         if full_path and candidate.is_file():
             return FileResponse(candidate)
-        return FileResponse(index_file)
+        return FileResponse(
+            index_file,
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+        )
     return {
         "message": "Frontend chưa được build. Hãy chạy `npm run build` trong thư mục frontend hoặc truy cập Vite ở cổng 5173."
     }
