@@ -1,7 +1,7 @@
 """Router các API mới theo chuẩn Smart Detox AI: /api/features, /api/random-profile, /api/challenge/*."""
 import random
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from models.model_loader import registry
@@ -74,59 +74,78 @@ def generate_random_profile():
 
 
 @router.post("/challenge/generate")
-def api_generate_challenge(req: ChallengeGenerateRequest):
+def api_generate_challenge(
+    req: ChallengeGenerateRequest,
+    x_client_id: str = Header(default="default", alias="X-Client-Id"),
+):
     try:
         return generate_personalized_challenge(
             profile=req.profile.model_dump(),
             duration_days=req.duration_days,
             goal=req.goal,
+            client_id=x_client_id,
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/challenge/complete")
-def api_complete_task(req: TaskCompleteRequest):
-    return complete_challenge_task(req.task_id, req.completed, req.note or "")
+def api_complete_task(
+    req: TaskCompleteRequest,
+    x_client_id: str = Header(default="default", alias="X-Client-Id"),
+):
+    return complete_challenge_task(req.task_id, req.completed, req.note or "", client_id=x_client_id)
 
 
 @router.post("/challenge/task/add")
-def api_add_task(req: TaskAddRequest):
+def api_add_task(
+    req: TaskAddRequest,
+    x_client_id: str = Header(default="default", alias="X-Client-Id"),
+):
     try:
-        return add_custom_task(req.challenge_id, req.day_number, req.task_title)
+        return add_custom_task(req.challenge_id, req.day_number, req.task_title, client_id=x_client_id)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.put("/challenge/task/update")
-def api_update_task_title(req: TaskUpdateTitleRequest):
+def api_update_task_title(
+    req: TaskUpdateTitleRequest,
+    x_client_id: str = Header(default="default", alias="X-Client-Id"),
+):
     try:
-        return edit_task_title(req.task_id, req.task_title)
+        return edit_task_title(req.task_id, req.task_title, client_id=x_client_id)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.delete("/challenge/task/{task_id}")
-def api_delete_task(task_id: int):
-    return remove_task(task_id)
+def api_delete_task(
+    task_id: int,
+    x_client_id: str = Header(default="default", alias="X-Client-Id"),
+):
+    return remove_task(task_id, client_id=x_client_id)
 
 
 @router.get("/challenge/progress")
-def api_challenge_progress():
-    return get_challenge_progress()
+def api_challenge_progress(x_client_id: str = Header(default="default", alias="X-Client-Id")):
+    return get_challenge_progress(client_id=x_client_id)
 
 
 @router.post("/challenge/final-assessment")
-def api_final_assessment(profile: BehaviorInput):
+def api_final_assessment(
+    profile: BehaviorInput,
+    x_client_id: str = Header(default="default", alias="X-Client-Id"),
+):
     try:
-        return run_final_assessment(profile.model_dump())
+        return run_final_assessment(profile.model_dump(), client_id=x_client_id)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.delete("/challenge/reset")
-def api_reset_challenges():
-    clear_challenges_db()
+def api_reset_challenges(x_client_id: str = Header(default="default", alias="X-Client-Id")):
+    clear_challenges_db(client_id=x_client_id)
     return {"status": "cleared"}
 
 
