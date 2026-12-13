@@ -47,8 +47,13 @@ def health_check():
     }
 
 
-# Phục vụ trực tiếp giao diện Frontend đã build (frontend/dist) trên cùng 1 cổng 8000
-FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+# Phục vụ trực tiếp giao diện Frontend đã build (hỗ trợ cả frontend/dist và dist ở thư mục gốc)
+_ROOT_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIST = (
+    _ROOT_DIR / "frontend" / "dist"
+    if (_ROOT_DIR / "frontend" / "dist").exists()
+    else _ROOT_DIR / "dist"
+)
 if (FRONTEND_DIST / "assets").exists():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
