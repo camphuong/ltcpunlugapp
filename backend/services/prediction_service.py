@@ -39,12 +39,13 @@ def run_all_predictions(raw_input: Dict[str, Any]) -> Dict[str, Any]:
         else None
     )
 
-    # 3. Linear Regression -> dự đoán daily_screen_time_hours (Z-score & quy đổi giờ gốc)
-    lin_z = float(registry.linear_model.predict(df_scaled[["weekend_screen_time"]])[0])
-    scaler_stats = registry.metadata["scaler_stats"]
-    mean_dst = scaler_stats["mean"]["daily_screen_time_hours"]
-    scale_dst = scaler_stats["scale"]["daily_screen_time_hours"]
-    lin_hours = round(lin_z * scale_dst + mean_dst, 2)
+    # 3. CalibratedClassifierCV -> dự đoán addicted_label + xác suất hiệu chỉnh
+    cal_pred = int(registry.calibrated_model.predict(df_scaled)[0])
+    cal_proba = (
+        registry.calibrated_model.predict_proba(df_scaled)[0].tolist()
+        if hasattr(registry.calibrated_model, "predict_proba")
+        else None
+    )
 
     # Phân cụm K-Means (tách riêng với 3 mô hình dự đoán)
     cluster_id = None
@@ -83,15 +84,17 @@ def run_all_predictions(raw_input: Dict[str, Any]) -> Dict[str, Any]:
                 "model_info": registry.metadata["evaluation"]["random_forest"],
             },
             {
-                "model_name": "Linear Regression",
-                "task_type": "regression",
-                "target_variable": "daily_screen_time_hours",
-                "prediction": round(lin_z, 4),
-                "prediction_hours": lin_hours,
-                "unit": "giờ/ngày (quy đổi từ Z-score)",
-                "probability": None,
+                "model_name": "CalibratedClassifierCV",
+                "task_type": "classification",
+                "target_variable": "addicted_label",
+                "prediction": cal_pred,
+                "prediction_label": "Nguy cơ nghiện (1)" if cal_pred == 1 else "Không nghiện (0)",
+                "probability": {
+                    "class_0": round(cal_proba[0], 4),
+                    "class_1": round(cal_proba[1], 4),
+                } if cal_proba else None,
                 "status": "ok",
-                "model_info": registry.metadata["evaluation"]["linear_regression"],
+                "model_info": registry.metadata["evaluation"].get("calibrated_classifier", {}),
             },
         ],
     }
