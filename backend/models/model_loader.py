@@ -9,7 +9,7 @@ import pandas as pd
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 
 REQUIRED_FILES = [
-    "linear_model.joblib",
+    "calibrated_model.joblib",
     "logistic_model.joblib",
     "rf_model.joblib",
     "scaler.joblib",
@@ -25,6 +25,7 @@ class ModelRegistry:
         self.loaded: bool = False
         self.missing_files: list[str] = []
         self.linear_model: Any = None
+        self.calibrated_model: Any = None
         self.logistic_model: Any = None
         self.rf_model: Any = None
         self.scaler: Any = None
@@ -41,7 +42,10 @@ class ModelRegistry:
             self.missing_files = missing
             return
 
-        self.linear_model = joblib.load(ARTIFACTS_DIR / "linear_model.joblib")
+        lin_path = ARTIFACTS_DIR / "linear_model.joblib"
+        if lin_path.exists():
+            self.linear_model = joblib.load(lin_path)
+        self.calibrated_model = joblib.load(ARTIFACTS_DIR / "calibrated_model.joblib")
         self.logistic_model = joblib.load(ARTIFACTS_DIR / "logistic_model.joblib")
         self.rf_model = joblib.load(ARTIFACTS_DIR / "rf_model.joblib")
         self.scaler = joblib.load(ARTIFACTS_DIR / "scaler.joblib")

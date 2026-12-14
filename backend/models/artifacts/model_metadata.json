@@ -1,5 +1,5 @@
 {
-  "exported_at": "2026-12-12 23:24:39",
+  "exported_at": "2026-12-14 17:35:46",
   "dataset": {
     "total_rows": 691369,
     "total_cols": 20,
@@ -126,37 +126,55 @@
     },
     "logistic_regression": {
       "target": "addicted_label",
-      "accuracy": 0.8346,
-      "precision": 0.8661,
-      "recall": 0.907,
-      "f1": 0.8861,
-      "roc_auc": 0.9102,
+      "accuracy": 0.833,
+      "precision": 0.9282,
+      "recall": 0.8288,
+      "f1": 0.8757,
+      "roc_auc": 0.9107,
       "confusion_matrix": [
         [
-          26429,
-          13750
+          33887,
+          6292
         ],
         [
-          9125,
-          88970
+          16793,
+          81302
         ]
       ]
     },
     "random_forest": {
       "target": "addicted_label",
-      "accuracy": 0.8625,
-      "precision": 0.9,
-      "recall": 0.9069,
-      "f1": 0.9035,
-      "roc_auc": 0.9352,
+      "accuracy": 0.8269,
+      "precision": 0.9575,
+      "recall": 0.7912,
+      "f1": 0.8664,
+      "roc_auc": 0.9298,
       "confusion_matrix": [
         [
-          30293,
-          9886
+          36731,
+          3448
         ],
         [
-          9129,
-          88966
+          20482,
+          77613
+        ]
+      ]
+    },
+    "calibrated_classifier": {
+      "target": "addicted_label",
+      "accuracy": 0.8338,
+      "precision": 0.8658,
+      "recall": 0.9061,
+      "f1": 0.8855,
+      "roc_auc": 0.9107,
+      "confusion_matrix": [
+        [
+          26406,
+          13773
+        ],
+        [
+          9210,
+          88885
         ]
       ]
     },
@@ -1416,79 +1434,79 @@
   "feature_importances": [
     {
       "feature": "daily_screen_time_hours",
-      "importance": 0.332069
+      "importance": 0.361635
     },
     {
       "feature": "weekend_screen_time",
-      "importance": 0.299689
+      "importance": 0.31645
     },
     {
       "feature": "social_media_hours",
-      "importance": 0.257154
+      "importance": 0.245575
     },
     {
       "feature": "work_study_hours",
-      "importance": 0.043782
+      "importance": 0.040559
     },
     {
       "feature": "gaming_hours",
-      "importance": 0.030567
+      "importance": 0.01981
     },
     {
       "feature": "app_opens_per_day",
-      "importance": 0.01155
+      "importance": 0.006906
     },
     {
       "feature": "notifications_per_day",
-      "importance": 0.00642
+      "importance": 0.002923
     },
     {
       "feature": "sleep_hours",
-      "importance": 0.005536
+      "importance": 0.002318
     },
     {
       "feature": "age",
-      "importance": 0.002898
-    },
-    {
-      "feature": "phone_free_time_per_day",
-      "importance": 0.001863
+      "importance": 0.000983
     },
     {
       "feature": "failed_usage_reduction_attempts",
-      "importance": 0.001826
+      "importance": 0.000512
+    },
+    {
+      "feature": "phone_free_time_per_day",
+      "importance": 0.000486
     },
     {
       "feature": "phone_usage_during_meals",
-      "importance": 0.00119
-    },
-    {
-      "feature": "phantom_notification_experience",
-      "importance": 0.001175
+      "importance": 0.000327
     },
     {
       "feature": "phone_usage_during_conversations",
-      "importance": 0.001172
+      "importance": 0.000321
+    },
+    {
+      "feature": "phantom_notification_experience",
+      "importance": 0.000293
     },
     {
       "feature": "nomophobia_level",
-      "importance": 0.00115
+      "importance": 0.000291
     },
     {
       "feature": "stress_level",
-      "importance": 0.000706
-    },
-    {
-      "feature": "academic_work_impact",
-      "importance": 0.000432
+      "importance": 0.0002
     },
     {
       "feature": "gender_Male",
-      "importance": 0.000419
+      "importance": 0.000171
+    },
+    {
+      "feature": "academic_work_impact",
+      "importance": 0.00012
     },
     {
       "feature": "gender_Other",
-      "importance": 0.0004
+      "importance": 0.000119
     }
   ],
   "screen_histogram": [
