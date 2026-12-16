@@ -1,4 +1,5 @@
 """Tạo thử thách cai nghiện điện thoại cá nhân hóa và tính tiến độ."""
+from datetime import datetime
 from typing import Any, Dict, List
 
 from services.challenge_db import (
@@ -7,6 +8,7 @@ from services.challenge_db import (
     delete_challenge_task,
     get_active_challenge,
     get_completed_challenges_summary,
+    get_task_info,
     save_final_assessment_db,
     update_challenge_task_title,
     update_task_completion,
@@ -74,6 +76,41 @@ def generate_personalized_challenge(
     return get_challenge_progress(cid, client_id=client_id)
 
 
+def _compute_unlocked_day(tasks: List[Dict[str, Any]], duration_days: int) -> int:
+    """Mỗi ngày thực tế chỉ được phép thực hiện nhiệm vụ của đúng 1 ngày trong mục tiêu."""
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    by_day: Dict[int, List[Dict[str, Any]]] = {}
+    for t in tasks:
+        by_day.setdefault(t["day_number"], []).append(t)
+
+    days_completed_today: List[int] = []
+    days_worked_today: List[int] = []
+    first_incomplete_day = duration_days
+
+    found_incomplete = False
+    for d in sorted(by_day.keys()):
+        d_tasks = by_day[d]
+        done_cnt = sum(1 for t in d_tasks if t["completed"])
+        is_done = len(d_tasks) > 0 and done_cnt == len(d_tasks)
+        if not is_done and not found_incomplete:
+            first_incomplete_day = d
+            found_incomplete = True
+
+        worked_today = any((t.get("completed_at") or "")[:10] == today_str for t in d_tasks if t["completed"])
+        if worked_today:
+            days_worked_today.append(d)
+            if is_done:
+                last_date = max((t.get("completed_at") or "")[:10] for t in d_tasks if t["completed"])
+                if last_date == today_str:
+                    days_completed_today.append(d)
+
+    if days_completed_today:
+        return min(days_completed_today)
+    if days_worked_today:
+        return min(days_worked_today)
+    return first_incomplete_day
+
+
 def get_challenge_progress(challenge_id: int | None = None, client_id: str = "default") -> Dict[str, Any]:
     garden = get_completed_challenges_summary(client_id)
     ch = get_active_challenge(client_id)
@@ -111,6 +148,7 @@ def get_challenge_progress(challenge_id: int | None = None, client_id: str = "de
         })
 
     current_day = min(ch["duration_days"], completed_days + 1)
+    unlocked_day = _compute_unlocked_day(tasks, ch["duration_days"])
     achievements = []
     if completed_tasks >= 1:
         achievements.append("Khởi động thành công")
@@ -132,6 +170,7 @@ def get_challenge_progress(challenge_id: int | None = None, client_id: str = "de
             "goal": ch["goal"],
             "status": ch["status"],
             "current_day": current_day,
+            "unlocked_day": unlocked_day,
             "completed_days": completed_days,
             "completed_tasks": completed_tasks,
             "total_tasks": total_tasks,
@@ -185,6 +224,16 @@ def remove_task(task_id: int, client_id: str = "default") -> Dict[str, Any]:
 
 
 def complete_challenge_task(task_id: int, completed: bool, note: str = "", client_id: str = "default") -> Dict[str, Any]:
+    task = get_task_info(task_id)
+    if not task or task["client_id"] != client_id:
+        raise ValueError("Không tìm thấy nhiệm vụ.")
+    ch = get_active_challenge(client_id)
+    if ch and task["challenge_id"] == ch["id"]:
+        unlocked_day = _compute_unlocked_day(ch["tasks"], ch["duration_days"])
+        if task["day_number"] != unlocked_day:
+            raise ValueError(
+                f"Mỗi ngày thực tế chỉ thực hiện được nhiệm vụ của 1 ngày trong mục tiêu. Hôm nay bạn chỉ có thể thực hiện Ngày {unlocked_day}."
+            )
     update_task_completion(task_id, completed, note)
     return get_challenge_progress(client_id=client_id)
 

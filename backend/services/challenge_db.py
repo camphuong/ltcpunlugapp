@@ -146,6 +146,30 @@ def _recalculate_challenge_status(conn: sqlite3.Connection, challenge_id: int) -
     conn.execute("UPDATE challenges SET status = ? WHERE id = ?", (new_status, int(challenge_id)))
 
 
+def get_task_info(task_id: int) -> Optional[Dict[str, Any]]:
+    init_db()
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            """
+            SELECT t.id, t.challenge_id, t.day_number, t.completed, t.completed_at, c.client_id
+            FROM challenge_tasks t
+            JOIN challenges c ON c.id = t.challenge_id
+            WHERE t.id = ?
+            """,
+            (int(task_id),),
+        ).fetchone()
+    if not row:
+        return None
+    return {
+        "id": row[0],
+        "challenge_id": row[1],
+        "day_number": row[2],
+        "completed": bool(row[3]),
+        "completed_at": row[4],
+        "client_id": row[5],
+    }
+
+
 def update_task_completion(task_id: int, completed: bool, note: str = "") -> None:
     init_db()
     with sqlite3.connect(DB_PATH) as conn:
@@ -209,29 +233,32 @@ def delete_challenge_task(task_id: int) -> None:
 
 
 def get_completed_challenges_summary(client_id: str = "default") -> Dict[str, Any]:
-    """Đếm tổng số thử thách đã hoàn thành 100% theo từng client_id."""
+    """Đếm tổng số cây đã phát triển (mỗi ngày hoàn thành 100% nhiệm vụ = 1 cây) theo từng client_id."""
     init_db()
     with sqlite3.connect(DB_PATH) as conn:
         rows = conn.execute(
             """
-            SELECT c.id, c.created_at, c.duration_days, c.goal,
+            SELECT t.challenge_id, t.day_number, c.created_at, c.duration_days, c.goal,
                    COUNT(t.id) AS total_tasks,
-                   COALESCE(SUM(t.completed), 0) AS done_tasks
-            FROM challenges c
-            LEFT JOIN challenge_tasks t ON t.challenge_id = c.id
+                   COALESCE(SUM(t.completed), 0) AS done_tasks,
+                   MAX(t.completed_at) AS last_completed_at
+            FROM challenge_tasks t
+            JOIN challenges c ON c.id = t.challenge_id
             WHERE c.client_id = ?
-            GROUP BY c.id
+            GROUP BY t.challenge_id, t.day_number
             HAVING total_tasks > 0 AND done_tasks = total_tasks
-            ORDER BY c.id ASC
+            ORDER BY t.challenge_id ASC, t.day_number ASC
             """,
             (client_id,),
         ).fetchall()
     sprouts = [
         {
             "challenge_id": r[0],
-            "created_at": r[1],
-            "duration_days": r[2],
-            "goal": r[3],
+            "day_number": r[1],
+            "created_at": r[7] or r[2],
+            "duration_days": r[3],
+            "goal": r[4],
+            "total_tasks": r[5],
         }
         for r in rows
     ]
