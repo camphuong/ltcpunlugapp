@@ -94,7 +94,10 @@ def api_complete_task(
     req: TaskCompleteRequest,
     x_client_id: str = Header(default="default", alias="X-Client-Id"),
 ):
-    return complete_challenge_task(req.task_id, req.completed, req.note or "", client_id=x_client_id)
+    try:
+        return complete_challenge_task(req.task_id, req.completed, req.note or "", client_id=x_client_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/challenge/task/add")
