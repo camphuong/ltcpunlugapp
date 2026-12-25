@@ -25,6 +25,8 @@ class ModelRegistry:
         self.loaded: bool = False
         self.missing_files: list[str] = []
         self.linear_model: Any = None
+        self.weekend_linear_model: Any = None
+        self.svm_model: Any = None
         self.calibrated_model: Any = None
         self.logistic_model: Any = None
         self.rf_model: Any = None
@@ -45,6 +47,12 @@ class ModelRegistry:
         lin_path = ARTIFACTS_DIR / "linear_model.joblib"
         if lin_path.exists():
             self.linear_model = joblib.load(lin_path)
+        wlin_path = ARTIFACTS_DIR / "weekend_linear_model.joblib"
+        if wlin_path.exists():
+            self.weekend_linear_model = joblib.load(wlin_path)
+        svm_path = ARTIFACTS_DIR / "svm_model.joblib"
+        if svm_path.exists():
+            self.svm_model = joblib.load(svm_path)
         self.calibrated_model = joblib.load(ARTIFACTS_DIR / "calibrated_model.joblib")
         self.logistic_model = joblib.load(ARTIFACTS_DIR / "logistic_model.joblib")
         self.rf_model = joblib.load(ARTIFACTS_DIR / "rf_model.joblib")
