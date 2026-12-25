@@ -13,7 +13,8 @@ from services.challenge_db import (
     update_challenge_task_title,
     update_task_completion,
 )
-from services.prediction_service import run_all_predictions
+from services.personality_service import get_knn_insights
+from services.prediction_service import predict_weekend_screen_time, run_all_predictions
 
 
 def generate_personalized_challenge(
@@ -28,6 +29,10 @@ def generate_personalized_challenge(
 
     prediction = run_all_predictions(profile)
     daily_screen = float(profile["daily_screen_time_hours"])
+    weekend_forecast = predict_weekend_screen_time(daily_screen)
+    pred_weekend = float(weekend_forecast["predicted_weekend_hours"])
+    knn_info = get_knn_insights(profile)
+    knn_bench = (knn_info or {}).get("non_addicted_benchmark") or {}
     social = float(profile["social_media_hours"])
     sleep = float(profile["sleep_hours"])
     notif = int(profile.get("notifications_per_day", 150))
@@ -36,22 +41,29 @@ def generate_personalized_challenge(
     tasks: List[Dict[str, Any]] = []
     for day in range(1, duration_days + 1):
         day_tasks = []
-        # Nhiệm vụ 1: Screen time
-        if daily_screen >= 8.0:
+        # Nhiệm vụ 1: Screen time (ưu tiên nhắc nhở cuối tuần ở ngày 6, 7 theo dự báo Linear Regression)
+        if day % 7 in (6, 0) and pred_weekend >= daily_screen + 0.5:
+            target_wk = max(3.5, round(pred_weekend - 0.8, 1))
+            day_tasks.append(
+                f"Thử thách cuối tuần: Giữ Screen Time Thứ 7–CN dưới {target_wk}h (dự báo Linear Regression ~{pred_weekend:.1f}h)"
+            )
+        elif daily_screen >= 8.0:
             step_cut = 30 if day <= 3 else (45 if day <= 7 else 60)
             day_tasks.append(f"Giảm {step_cut} phút Screen Time so với mức nền ({daily_screen}h/ngày)")
         else:
             day_tasks.append(f"Duy trì Screen Time dưới {max(3.0, round(daily_screen - 0.5, 1))}h/ngày")
 
-        # Nhiệm vụ 2: Giấc ngủ / ban đêm
+        # Nhiệm vụ 2: Giấc ngủ / ban đêm (kết hợp ngưỡng láng giềng KNN nếu có)
+        target_sleep = knn_bench.get("avg_sleep_hours", 7.0)
         if sleep < 6.8:
-            day_tasks.append("Ngưng dùng điện thoại 30 phút trước giờ ngủ để bảo vệ giấc ngủ")
+            day_tasks.append(f"Ngưng dùng điện thoại 30 phút trước giờ ngủ để hướng tới {target_sleep}h ngủ/đêm")
         else:
             day_tasks.append("Giữ thói quen không cầm điện thoại 30 phút đầu sau khi thức dậy")
 
         # Nhiệm vụ 3: Mạng xã hội / Game / Thông báo
         if social >= 2.5:
-            day_tasks.append(f"Giới hạn mạng xã hội dưới {max(1.0, round(social - 0.8, 1))}h; thay bằng đi bộ hoặc đọc sách")
+            target_soc = min(max(1.0, round(social - 0.8, 1)), knn_bench.get("avg_social_media_hours", 2.0))
+            day_tasks.append(f"Giới hạn mạng xã hội dưới {target_soc}h; thay bằng đi bộ hoặc đọc sách")
         elif gaming >= 1.5:
             day_tasks.append(f"Đặt hẹn giờ chơi game tối đa {max(0.5, round(gaming - 0.5, 1))}h/ngày")
         elif notif >= 140:
@@ -163,6 +175,8 @@ def get_challenge_progress(challenge_id: int | None = None, client_id: str = "de
         "has_active": True,
         "garden": garden,
         "suggested_tasks": _build_suggested_tasks(ch["initial_profile"]),
+        "weekend_forecast": predict_weekend_screen_time(float(ch["initial_profile"].get("daily_screen_time_hours", 7.0))),
+        "knn_insights": get_knn_insights(ch["initial_profile"]),
         "challenge": {
             "id": ch["id"],
             "created_at": ch["created_at"],

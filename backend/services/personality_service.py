@@ -1,5 +1,12 @@
-"""Rule-based Phone Addiction Personality classifier dựa trên các feature thật của dataset."""
+"""Rule-based + KNN Phone Addiction Personality classifier dựa trên dữ liệu thật của dataset."""
+from collections import Counter
 from typing import Any, Dict, List, Optional
+
+import numpy as np
+from sklearn.neighbors import KNeighborsClassifier, NearestNeighbors
+from sklearn.preprocessing import StandardScaler
+
+from models.model_loader import registry
 
 PERSONALITY_CATALOG: Dict[str, Dict[str, Any]] = {
     "night_owl": {
@@ -103,6 +110,173 @@ PERSONALITY_CATALOG: Dict[str, Dict[str, Any]] = {
         "recommended_duration_days": 7,
     },
 }
+
+
+def _compute_rule_scores(profile: Dict[str, Any]) -> tuple[str, float, Dict[str, float]]:
+    screen = float(profile["daily_screen_time_hours"])
+    weekend = float(profile.get("weekend_screen_time", screen))
+    sleep = float(profile["sleep_hours"])
+    social = float(profile["social_media_hours"])
+    gaming = float(profile.get("gaming_hours", 0.0))
+    phone_free = float(profile.get("phone_free_time_per_day", 2))
+    stress = str(profile.get("stress_level", "Medium"))
+    impact = str(profile.get("academic_work_impact", "No"))
+    meals = str(profile.get("phone_usage_during_meals", "Sometimes"))
+    conv = str(profile.get("phone_usage_during_conversations", "Sometimes"))
+    phantom = str(profile.get("phantom_notification_experience", "Sometimes"))
+
+    scores: Dict[str, float] = {
+        "night_owl": 0.0,
+        "notification_hunter": 0.0,
+        "procrastinator": 0.0,
+        "social_scroller": 0.0,
+        "balanced_user": 0.0,
+    }
+    if sleep < 6.5:
+        scores["night_owl"] += 45
+    elif sleep < 7.0:
+        scores["night_owl"] += 25
+    if screen >= 8.0:
+        scores["night_owl"] += 25
+    elif screen >= 6.5:
+        scores["night_owl"] += 15
+    if weekend >= 9.5:
+        scores["night_owl"] += 20
+
+    if phantom in ("Often", "Very Often"):
+        scores["notification_hunter"] += 40
+    elif phantom == "Sometimes":
+        scores["notification_hunter"] += 18
+    if meals in ("Often", "Always"):
+        scores["notification_hunter"] += 25
+    if conv in ("Often", "Always"):
+        scores["notification_hunter"] += 25
+    if social >= 2.5:
+        scores["notification_hunter"] += 10
+
+    if impact == "Yes":
+        scores["procrastinator"] += 40
+    if screen >= 7.5:
+        scores["procrastinator"] += 25
+    if gaming >= 1.5:
+        scores["procrastinator"] += 20
+    if stress == "High":
+        scores["procrastinator"] += 15
+
+    if social >= 3.5:
+        scores["social_scroller"] += 45
+    elif social >= 2.5:
+        scores["social_scroller"] += 25
+    if screen >= 7.0:
+        scores["social_scroller"] += 25
+    if phone_free <= 2:
+        scores["social_scroller"] += 25
+
+    if screen <= 6.0:
+        scores["balanced_user"] += 35
+    elif screen <= 7.0:
+        scores["balanced_user"] += 18
+    if sleep >= 7.0:
+        scores["balanced_user"] += 25
+    if impact == "No":
+        scores["balanced_user"] += 20
+    if phone_free >= 3:
+        scores["balanced_user"] += 20
+
+    ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+    return ranked[0][0], ranked[0][1], scores
+
+
+_KNN_CACHE: Dict[str, Any] = {}
+
+
+def _ensure_knn_models() -> Optional[Dict[str, Any]]:
+    if _KNN_CACHE.get("ready"):
+        return _KNN_CACHE
+    df = registry.sample_df
+    if df is None or df.empty:
+        return None
+    knn_cols = ["daily_screen_time_hours", "sleep_hours", "social_media_hours", "weekend_screen_time"]
+    sub = df.dropna(subset=knn_cols).copy()
+    if len(sub) < 20:
+        return None
+
+    labels = [_compute_rule_scores(row)[0] for row in sub.to_dict(orient="records")]
+    scaler = StandardScaler()
+    X_scaled = scaler.fit_transform(sub[knn_cols].values)
+
+    knn_clf = KNeighborsClassifier(n_neighbors=7)
+    knn_clf.fit(X_scaled, labels)
+
+    non_addicted_df = sub[sub["addicted_label"] == 0]
+    nn_non_addicted = None
+    if len(non_addicted_df) >= 7:
+        X_non_scaled = scaler.transform(non_addicted_df[knn_cols].values)
+        nn_non_addicted = NearestNeighbors(n_neighbors=7)
+        nn_non_addicted.fit(X_non_scaled)
+
+    _KNN_CACHE.update({
+        "ready": True,
+        "knn_cols": knn_cols,
+        "scaler": scaler,
+        "knn_clf": knn_clf,
+        "labels": np.array(labels),
+        "nn_non_addicted": nn_non_addicted,
+        "non_addicted_df": non_addicted_df.reset_index(drop=True),
+    })
+    return _KNN_CACHE
+
+
+def get_knn_insights(profile: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Phân loại kiểu người dùng & gợi ý cá nhân hóa từ k=7 láng giềng gần nhất."""
+    cache = _ensure_knn_models()
+    if not cache:
+        return None
+
+    knn_cols = cache["knn_cols"]
+    user_vec = np.array([[
+        float(profile["daily_screen_time_hours"]),
+        float(profile["sleep_hours"]),
+        float(profile["social_media_hours"]),
+        float(profile.get("weekend_screen_time", profile["daily_screen_time_hours"])),
+    ]])
+    user_scaled = cache["scaler"].transform(user_vec)
+
+    knn_pred_id = str(cache["knn_clf"].predict(user_scaled)[0])
+    _, neighbor_indices = cache["knn_clf"].kneighbors(user_scaled, n_neighbors=7)
+    neighbor_labels = cache["labels"][neighbor_indices[0]].tolist()
+    counts = Counter(neighbor_labels)
+    knn_conf_pct = round((counts[knn_pred_id] / 7.0) * 100, 1)
+
+    non_addicted_benchmark = None
+    if cache["nn_non_addicted"] is not None:
+        _, na_idx = cache["nn_non_addicted"].kneighbors(user_scaled, n_neighbors=7)
+        peers = cache["non_addicted_df"].iloc[na_idx[0]]
+        avg_screen = round(float(peers["daily_screen_time_hours"].mean()), 1)
+        avg_social = round(float(peers["social_media_hours"].mean()), 1)
+        avg_sleep = round(float(peers["sleep_hours"].mean()), 1)
+        avg_weekend = round(float(peers["weekend_screen_time"].mean()), 1)
+        non_addicted_benchmark = {
+            "neighbor_count": 7,
+            "avg_screen_time_hours": avg_screen,
+            "avg_social_media_hours": avg_social,
+            "avg_sleep_hours": avg_sleep,
+            "avg_weekend_screen_hours": avg_weekend,
+            "recommendation": (
+                f"Những người có hồ sơ gần giống bạn nhưng kiểm soát tốt điện thoại (Không nghiện) "
+                f"thường giữ tổng Screen Time quanh {avg_screen}h/ngày, mạng xã hội dưới {avg_social}h/ngày "
+                f"và ngủ khoảng {avg_sleep}h/đêm."
+            ),
+        }
+
+    return {
+        "k": 7,
+        "features_used": knn_cols,
+        "knn_primary_id": knn_pred_id,
+        "knn_primary_name": PERSONALITY_CATALOG[knn_pred_id]["name_vi"],
+        "knn_confidence_pct": knn_conf_pct,
+        "non_addicted_benchmark": non_addicted_benchmark,
+    }
 
 
 def classify_personality(profile: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -219,13 +393,18 @@ def classify_personality(profile: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if not attention_factors:
         attention_factors.append("Các chỉ số hành vi chính đang ở ngưỡng cân bằng.")
 
+    knn_info = get_knn_insights(profile)
+    # Tích hợp mô hình KNN (k = 7) vào phân loại 5 kiểu người dùng chính
+    effective_primary_id = knn_info["knn_primary_id"] if knn_info else primary_id
+
     return {
         "status": "ok",
-        "primary_id": primary_id,
+        "primary_id": effective_primary_id,
         "primary_score": round(min(100.0, primary_score), 1),
         "secondary": secondary_profile,
         "scores": {k: round(min(100.0, v), 1) for k, v in scores.items()},
         "attention_factors": attention_factors,
+        "knn_analysis": knn_info,
         "profiles": list(PERSONALITY_CATALOG.values()),
-        "disclaimer": "Phân loại này dựa trên quy tắc hành vi từ các chỉ số sử dụng điện thoại, không phải chẩn đoán tâm lý hay bệnh lý nghiện.",
+        "disclaimer": "Phân loại này kết hợp mô hình KNN (k = 7) trên 4 chỉ số hành vi cốt lõi, không phải chẩn đoán tâm lý hay bệnh lý nghiện.",
     }
