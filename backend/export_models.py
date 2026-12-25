@@ -6,9 +6,11 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.cluster import KMeans
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.svm import LinearSVC
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
@@ -146,7 +148,7 @@ def main() -> None:
     X_test = df_test.drop(columns=["addicted_label"])
     y_test = df_test["addicted_label"]
 
-    log_model = LogisticRegression(max_iter=1000, random_state=42)
+    log_model = LogisticRegression(max_iter=1000, class_weight="balanced", random_state=42)
     log_model.fit(X_train, y_train)
     y_log_pred = log_model.predict(X_test)
     y_log_prob = log_model.predict_proba(X_test)[:, 1]
@@ -160,9 +162,17 @@ def main() -> None:
         "confusion_matrix": confusion_matrix(y_test, y_log_pred).tolist(),
     }
 
-    # 3. Random Forest: phân loại addicted_label
-    print("4. Huấn luyện & lưu Random Forest...")
-    rf_model = RandomForestClassifier(n_estimators=100, max_depth=12, random_state=42, n_jobs=-1)
+    # 3. Random Forest (Tuned + Balanced): phân loại addicted_label
+    print("4. Huấn luyện & lưu Random Forest (Tuned + Balanced)...")
+    rf_model = RandomForestClassifier(
+        n_estimators=100,
+        min_samples_leaf=5,
+        max_features="sqrt",
+        max_depth=10,
+        class_weight="balanced",
+        random_state=42,
+        n_jobs=1,
+    )
     rf_model.fit(X_train, y_train)
     y_rf_pred = rf_model.predict(X_test)
     y_rf_prob = rf_model.predict_proba(X_test)[:, 1]
@@ -174,6 +184,26 @@ def main() -> None:
         "f1": round(float(f1_score(y_test, y_rf_pred)), 4),
         "roc_auc": round(float(roc_auc_score(y_test, y_rf_prob)), 4),
         "confusion_matrix": confusion_matrix(y_test, y_rf_pred).tolist(),
+    }
+
+    # 4. CalibratedClassifierCV: hiệu chỉnh xác suất nguy cơ addicted_label
+    print("5. Huấn luyện & lưu CalibratedClassifierCV...")
+    cal_model = CalibratedClassifierCV(
+        estimator=LinearSVC(class_weight="balanced", random_state=42),
+        method="sigmoid",
+        cv=3,
+    )
+    cal_model.fit(X_train, y_train)
+    y_cal_pred = cal_model.predict(X_test)
+    y_cal_prob = cal_model.predict_proba(X_test)[:, 1]
+    cal_metrics = {
+        "target": "addicted_label",
+        "accuracy": round(float(accuracy_score(y_test, y_cal_pred)), 4),
+        "precision": round(float(precision_score(y_test, y_cal_pred)), 4),
+        "recall": round(float(recall_score(y_test, y_cal_pred)), 4),
+        "f1": round(float(f1_score(y_test, y_cal_pred)), 4),
+        "roc_auc": round(float(roc_auc_score(y_test, y_cal_prob)), 4),
+        "confusion_matrix": confusion_matrix(y_test, y_cal_pred).tolist(),
     }
 
     feature_cols = X_train.columns.tolist()
@@ -194,6 +224,7 @@ def main() -> None:
     joblib.dump(lin_model, ARTIFACTS_DIR / "linear_model.joblib")
     joblib.dump(log_model, ARTIFACTS_DIR / "logistic_model.joblib")
     joblib.dump(rf_model, ARTIFACTS_DIR / "rf_model.joblib", compress=3)
+    joblib.dump(cal_model, ARTIFACTS_DIR / "calibrated_model.joblib")
     joblib.dump(scaler, ARTIFACTS_DIR / "scaler.joblib")
     joblib.dump(feature_cols, ARTIFACTS_DIR / "feature_columns.joblib")
     joblib.dump(kmeans_model, ARTIFACTS_DIR / "kmeans_model.joblib")
@@ -267,6 +298,7 @@ def main() -> None:
             "linear_regression": lin_metrics,
             "logistic_regression": log_metrics,
             "random_forest": rf_metrics,
+            "calibrated_classifier": cal_metrics,
             "residual_points": residual_points,
         },
         "feature_importances": feat_imp,
